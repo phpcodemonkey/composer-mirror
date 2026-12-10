@@ -1,0 +1,132 @@
+name: Tests
+
+# Runs on the maintainer's self-hosted Gitea; see .github/workflows for public CI.
+#
+# Action `uses:` resolve from a self-hosted mirror org rather than github.com, so
+# leave them as they are.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'composer.json'
+      - 'phpunit.xml'
+      - 'psalm.xml'
+      - '.php-cs-fixer.dist.php'
+      - '.gitea/workflows/tests.yml'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+
+    steps:
+      - name: Checkout
+        uses: magma_software_public/checkout@v4
+
+      - name: Setup PHP
+        uses: magma_software_public/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache composer dependencies
+        uses: magma_software_public/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ hashFiles('composer.json') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-${{ matrix.php }}-
+
+      # No Bitbucket VCS deps here (unlike the app repos), so no SSH setup is
+      # needed. Composer's dist downloads still hit codeload.github.com;
+      # authenticate when the server-wide token is present to dodge the per-IP
+      # rate limit under CI concurrency. Pump the secret through env: (never
+      # inline `${{ secrets.X }}` into the JSON literal) so Gitea doesn't
+      # substitute the '***' redaction string (same shape as the app workflows).
+      - name: Install dependencies
+        env:
+          PUBLIC_TOKEN_GITHUB: ${{ secrets.PUBLIC_TOKEN_GITHUB }}
+          COMPOSER_MAX_PARALLEL_HTTP: 4
+        run: |
+          if [ -n "${PUBLIC_TOKEN_GITHUB}" ]; then
+            export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"${PUBLIC_TOKEN_GITHUB}\"}}"
+          else
+            echo "::warning::PUBLIC_TOKEN_GITHUB is empty, so composer will hit codeload.github.com anonymously and may rate-limit."
+          fi
+          # No committed lock (this is a library): `update` resolves against the
+          # current constraints so the matrix tests real version ranges.
+          for attempt in 1 2 3 ; do
+            composer update --no-progress --no-interaction --prefer-dist && break
+            if [ "$attempt" -lt 3 ] ; then
+              echo "::warning::composer update attempt $attempt failed; retrying after backoff"
+              sleep $((attempt * 15))
+            else
+              echo "::error::composer update failed after 3 attempts"
+              exit 1
+            fi
+          done
+
+      - name: Lint
+        run: composer run lint
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit --colors=always
+
+  quality:
+    name: Code style & static analysis
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: magma_software_public/checkout@v4
+
+      - name: Setup PHP
+        uses: magma_software_public/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache composer dependencies
+        uses: magma_software_public/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-8.3-
+
+      - name: Install dependencies
+        env:
+          PUBLIC_TOKEN_GITHUB: ${{ secrets.PUBLIC_TOKEN_GITHUB }}
+          COMPOSER_MAX_PARALLEL_HTTP: 4
+        run: |
+          if [ -n "${PUBLIC_TOKEN_GITHUB}" ]; then
+            export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"${PUBLIC_TOKEN_GITHUB}\"}}"
+          fi
+          composer update --no-progress --no-interaction --prefer-dist
+
+      - name: PHP-CS-Fixer (PER-CS 2.0)
+        run: composer run cs
+
+      - name: Psalm
+        run: composer run psalm

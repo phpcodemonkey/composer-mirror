@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="4"
+    resolveFromConfigFile="true"
+    findUnusedBaselineEntry="true"
+    findUnusedCode="false"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="src"/>
+        <ignoreFiles>
+            <directory name="vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+
+    <issueHandlers>
+        <!--
+            activate/deactivate/uninstall override PluginInterface, but #[\Override]
+            is PHP 8.3+ and this package supports 8.1+, so the attribute can't be added.
+        -->
+        <MissingOverrideAttribute errorLevel="suppress"/>
+        <!--
+            Psalm's taint-analysis aid asks for @psalm-pure on helpers that read
+            getenv()/the filesystem, but they are legitimately impure, and this plugin
+            handles no tainted or sensitive data.
+        -->
+        <MissingPureAnnotation errorLevel="suppress"/>
+    </issueHandlers>
+</psalm>

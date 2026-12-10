@@ -1,0 +1,40 @@
+{
+    "name": "phpcodemonkey/composer-mirror",
+    "description": "Globally route every Composer project through a self-hosted Packagist mirror/proxy, with no per-project composer.json changes.",
+    "type": "composer-plugin",
+    "license": "MIT",
+    "keywords": ["composer", "plugin", "mirror", "proxy", "packagist", "repository", "packeton"],
+    "authors": [
+        { "name": "Jeremy Coates", "email": "hello@phpcodemonkey.me.uk" }
+    ],
+    "require": {
+        "php": ">=8.1",
+        "composer-plugin-api": "^2.0"
+    },
+    "require-dev": {
+        "composer/composer": "^2.0",
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "phpunit/phpunit": "^10.5 || ^11.5 || ^12.0",
+        "vimeo/psalm": "^7.0@beta"
+    },
+    "autoload": {
+        "psr-4": { "PhpCodeMonkey\\ComposerMirror\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "PhpCodeMonkey\\ComposerMirror\\Tests\\": "tests/" }
+    },
+    "extra": {
+        "class": "PhpCodeMonkey\\ComposerMirror\\Plugin"
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "find src tests -name '*.php' -print0 | xargs -0 -n1 -P4 php -l",
+        "cs": "php-cs-fixer check --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "psalm": "psalm",
+        "check": ["@lint", "@cs", "@psalm", "@test"]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
