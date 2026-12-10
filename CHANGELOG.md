@@ -5,15 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-10
 
-Preparation for the first public release (v1.0.0) on GitHub and Packagist.
+First public release, on GitHub and Packagist. Versions 0.1.0 and 0.1.1 were
+private pre-releases.
 
 ### Added
 
 - GitHub Actions workflow (`.github/workflows/tests.yml`) for public CI: lint
   and PHPUnit across PHP 8.1 to 8.6, plus PHP-CS-Fixer and Psalm.
-- PHP 8.6 in the CI test matrix (GitHub and Gitea).
 - README guidance on trusting a private-CA mirror on the host and in Docker,
   with a note that none of it is needed when the mirror serves a
   publicly-trusted certificate.
