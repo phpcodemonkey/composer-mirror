@@ -4,6 +4,11 @@
     "type": "composer-plugin",
     "license": "MIT",
     "keywords": ["composer", "plugin", "mirror", "proxy", "packagist", "repository", "packeton"],
+    "homepage": "https://github.com/phpcodemonkey/composer-mirror",
+    "support": {
+        "issues": "https://github.com/phpcodemonkey/composer-mirror/issues",
+        "source": "https://github.com/phpcodemonkey/composer-mirror"
+    },
     "authors": [
         { "name": "Jeremy Coates", "email": "hello@phpcodemonkey.me.uk" }
     ],
