@@ -83,10 +83,12 @@ pointing at your mirror. Prepending gives it priority over the implicit
 ## Strict mode (no packagist.org fallback)
 
 By design this plugin is purely **additive**: it prepends the mirror but leaves
-`packagist.org` enabled as a fallback. That is deliberate: because the plugin is
-meant to be installed globally across every project, keeping packagist available
-means a mirror that is down (or has not yet lazy-synced a brand-new release) still
-resolves, instead of breaking every project at once.
+`packagist.org` enabled, so packages the mirror does not have can still be found.
+
+That does **not** cover a mirror that is down. Composer treats an unreachable
+repository as an error, so `update` and `require` can fail in every project until
+the mirror is back, unless the metadata they need is already in Composer's cache.
+`composer install` from an existing lock file is unaffected.
 
 If you want to force *all* resolution through the mirror (no packagist fallback,
 for supply-chain control or dependency-confusion hardening), that is a deliberate,
@@ -105,8 +107,8 @@ for supply-chain control or dependency-confusion hardening), that is a deliberat
 The plugin intentionally does **not** do this for you. Composer only supports
 disabling packagist at config-parse time (before plugins load) and offers no
 clean plugin API to remove a repository; but more to the point, a global switch
-that silently dropped the packagist fallback in every project would turn any
-mirror outage into a fleet-wide resolution failure. Opt in where you mean it.
+that silently dropped packagist in every project would make any package missing
+from the mirror unresolvable everywhere. Opt in where you mean it.
 
 ## TLS with a private-CA mirror (and Docker)
 
