@@ -80,15 +80,33 @@ pointing at your mirror. Prepending gives it priority over the implicit
 `packagist.org` repository. It only affects resolution (`update` / `require`);
 `composer install` replays the lock and never consults it.
 
+## When the mirror is down
+
+Composer normally treats an unreachable repository as a fatal error. If the
+mirror cannot be reached, or answers with a server error (5xx), a timeout (408)
+or a rate limit (429), the plugin shows a warning and carries on with
+`packagist.org` instead:
+
+```
+[composer-mirror] mirror unavailable, continuing without it: ...
+```
+
+- **Wrong settings still fail.** Errors such as 401, 403 and 404 point to a wrong
+  URL or wrong credentials, so they are reported as usual.
+- **Strict mode still fails.** With `packagist.org` disabled there is nothing to
+  fall back to.
+- **An unresponsive host is slow.** Composer tries several times before giving up,
+  so a mirror that never answers adds around 40 seconds to each command that
+  contacts it. A mirror that refuses the connection adds almost nothing. To skip
+  the mirror in a project, set `disable` (see [Options](#options)).
+
 ## Strict mode (no packagist.org fallback)
 
 By design this plugin is purely **additive**: it prepends the mirror but leaves
 `packagist.org` enabled, so packages the mirror does not have can still be found.
 
-That does **not** cover a mirror that is down. Composer treats an unreachable
-repository as an error, so `update` and `require` can fail in every project until
-the mirror is back, unless the metadata they need is already in Composer's cache.
-`composer install` from an existing lock file is unaffected.
+It also means a mirror outage does not stop you working: see
+[When the mirror is down](#when-the-mirror-is-down).
 
 If you want to force *all* resolution through the mirror (no packagist fallback,
 for supply-chain control or dependency-confusion hardening), that is a deliberate,

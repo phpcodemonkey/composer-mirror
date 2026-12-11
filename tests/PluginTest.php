@@ -6,8 +6,16 @@ namespace PhpCodeMonkey\ComposerMirror\Tests;
 
 use Composer\Composer;
 use Composer\Config;
+use Composer\IO\NullIO;
+use Composer\Package\RootPackageInterface;
+use Composer\Repository\ComposerRepository;
+use Composer\Repository\FilterRepository;
+use Composer\Repository\RepositoryManager;
+use Composer\Util\HttpDownloader;
+use PhpCodeMonkey\ComposerMirror\MirrorRepository;
 use PhpCodeMonkey\ComposerMirror\Plugin;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -66,6 +74,55 @@ final class PluginTest extends TestCase
     public function testGlobalExtraIsEmptyWhenHomeUnresolved(): void
     {
         self::assertSame([], $this->invokeGlobalExtra(''));
+    }
+
+    /**
+     * @return iterable<string, array{array<array-key, mixed>, bool}>
+     */
+    public static function repositories(): iterable
+    {
+        $off = ['packagist.org' => false];
+        $packagist = ['type' => 'composer', 'url' => 'https://repo.packagist.org'];
+
+        yield 'default packagist' => [[], true];
+        yield 'packagist re-declared by URL' => [[$packagist], true];
+        yield 'packagist disabled' => [$off, false];
+        yield 'packagist disabled, private host kept' => [[$off, ['type' => 'composer', 'url' => 'https://packages.test']], false];
+        yield 'packagist disabled, similarly named host' => [[$off, ['type' => 'composer', 'url' => 'https://notpackagist.org']], false];
+        yield 'packagist disabled, similarly named path' => [[$off, ['type' => 'path', 'url' => '../packagist.org']], false];
+    }
+
+    /**
+     * @param array<array-key, mixed> $repositories
+     */
+    #[DataProvider('repositories')]
+    public function testOutageFallbackNeedsPackagist(array $repositories, bool $expectFallback): void
+    {
+        $config = new Config(false);
+        $config->merge([
+            'config' => ['home' => $this->home, 'cache-repo-dir' => '/dev/null'],
+            'repositories' => $repositories,
+        ]);
+
+        $package = $this->createStub(RootPackageInterface::class);
+        $package->method('getExtra')->willReturn(['composer-mirror' => ['url' => 'https://mirror.test']]);
+
+        $manager = new RepositoryManager(new NullIO(), $config, $this->createStub(HttpDownloader::class));
+        $manager->setRepositoryClass('composer', ComposerRepository::class);
+
+        $composer = $this->createStub(Composer::class);
+        $composer->method('getConfig')->willReturn($config);
+        $composer->method('getPackage')->willReturn($package);
+        $composer->method('getRepositoryManager')->willReturn($manager);
+
+        (new Plugin())->activate($composer, new NullIO());
+
+        $added = $manager->getRepositories()[0];
+        self::assertInstanceOf(FilterRepository::class, $added);
+        self::assertSame(
+            $expectFallback ? MirrorRepository::class : ComposerRepository::class,
+            $added->getRepository()::class,
+        );
     }
 
     /**

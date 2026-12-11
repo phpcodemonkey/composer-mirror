@@ -57,8 +57,16 @@ final class Plugin implements PluginInterface
 
         $canonical = $config->canonical();
 
+        // Without packagist.org the mirror is the only public source, so let Composer
+        // report an outage as the error it is instead of working around it.
+        $type = 'composer';
+        if ($this->hasPackagist($composer->getConfig()->getRepositories())) {
+            $type = self::REPOSITORY_NAME;
+            $manager->setRepositoryClass($type, MirrorRepository::class);
+        }
+
         $repository = $manager->createRepository(
-            'composer',
+            $type,
             ['url' => $url, 'canonical' => $canonical],
             self::REPOSITORY_NAME,
         );
@@ -107,6 +115,30 @@ final class Plugin implements PluginInterface
             }
             $config = $repository->getRepoConfig();
             if (isset($config['url']) && is_string($config['url']) && Configuration::normalise($config['url']) === $url) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether packagist.org is still enabled, either by default or re-declared by
+     * URL (which makes Composer drop its default entry).
+     *
+     * @param array<array-key, mixed> $repositories
+     */
+    private function hasPackagist(array $repositories): bool
+    {
+        foreach ($repositories as $name => $repository) {
+            if (!is_array($repository)) {
+                continue;
+            }
+            if ($name === 'packagist.org') {
+                return true;
+            }
+            $host = is_string($repository['url'] ?? null) ? parse_url($repository['url'], PHP_URL_HOST) : null;
+            if (is_string($host) && preg_match('/(^|\.)packagist\.org$/i', $host) === 1) {
                 return true;
             }
         }

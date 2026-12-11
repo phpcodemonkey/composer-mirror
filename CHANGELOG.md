@@ -5,10 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-10
+## [Unreleased]
 
-First public release, on GitHub and Packagist. Versions 0.1.0 and 0.1.1 were
-private pre-releases.
+### Added
+
+- A mirror outage no longer stops Composer. If the mirror is unreachable or
+  returns a server error, the plugin warns and Composer continues with
+  `packagist.org`. Wrong credentials or a wrong URL are still reported as errors,
+  as is an outage when `packagist.org` is disabled.
+
+### Fixed
+
+- The README claimed that projects kept resolving through `packagist.org` while
+  the mirror was down, which was not true before this release.
+
+## [1.0.0] - 2026-12-10
 
 ### Added
 
