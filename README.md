@@ -1,10 +1,10 @@
 # composer-mirror
 
 A tiny [Composer](https://getcomposer.org/) plugin that injects a repository
-mirror (typically a self-hosted Packagist proxy such as
-[Packeton](https://github.com/vtsykun/packeton) or Private Packagist) into
-**every** project at resolve time, driven by machine-level configuration, with
-**no per-project `composer.json` changes**.
+mirror (typically a self-hosted Packagist proxy, such as the one built into
+[Packeton](https://github.com/vtsykun/packeton)) into **every** project at
+resolve time, driven by machine-level configuration, with **no per-project
+`composer.json` changes**.
 
 Install it once, globally, point it at your mirror, and every
 `composer update` / `composer require` transparently resolves through the mirror
@@ -70,6 +70,7 @@ Credentials for a private mirror go in `auth.json` as usual, for example
 |-------------|----------------------------|---------|---------|
 | `url`       | `COMPOSER_MIRROR_URL`      | (none)  | Composer repository URL to inject. If unset, the plugin is inert. |
 | `canonical` | `COMPOSER_MIRROR_CANONICAL`| `true`  | `true`: mirror is preferred and shadows `packagist.org` for packages it serves (the cache benefit). `false`: mirror is merged alongside packagist. |
+| `fallback`  | `COMPOSER_MIRROR_FALLBACK` | `false` | `true`: during a mirror outage, get packages from `packagist.org`. See [When the mirror is down](#when-the-mirror-is-down) first. |
 | `disable`   | (none)                     | `false` | Per-project opt-out. Set in a project's `extra.composer-mirror` to skip injection there. |
 
 ## How it works
@@ -82,30 +83,45 @@ pointing at your mirror. Prepending gives it priority over the implicit
 
 ## When the mirror is down
 
-Composer normally treats an unreachable repository as a fatal error. If the
-mirror cannot be reached, or answers with a server error (5xx), a timeout (408)
-or a rate limit (429), the plugin shows a warning and carries on with
-`packagist.org` instead:
+Composer treats an unreachable repository as a fatal error, so by default a
+mirror outage stops `composer update` and `composer require` in every project,
+unless the metadata they need is already in Composer's cache.
+
+Turn on `fallback` to carry on with `packagist.org` instead:
+
+```bash
+composer global config --json extra.composer-mirror.fallback true
+```
+
+During an outage you then see a warning, and packages come from `packagist.org`:
 
 ```
-[composer-mirror] mirror unavailable, continuing without it: ...
+[composer-mirror] mirror unavailable, not using it for packages: ...
 ```
 
-- **Wrong settings still fail.** Errors such as 401, 403 and 404 point to a wrong
-  URL or wrong credentials, so they are reported as usual.
-- **Strict mode still fails.** With `packagist.org` disabled there is nothing to
-  fall back to.
+> **Leave this off if your mirror also hosts private packages.** During an outage
+> their names would be looked up on `packagist.org`, where anyone could have
+> registered them (dependency confusion).
+
+What to expect with `fallback` on:
+
+- **Only outages count:** a failed connection, a timeout, or an HTTP 408, 429 or
+  5xx response. A wrong URL, wrong credentials or an untrusted certificate is
+  still an error.
+- **`composer audit` still fails**, because security data from the mirror cannot be
+  checked. During `update` and `install`, Composer warns and continues by default;
+  see its `policy.ignore-unreachable` setting.
+- **Strict mode still fails**, as there is nothing to fall back to.
 - **An unresponsive host is slow.** Composer tries several times before giving up,
   so a mirror that never answers adds around 40 seconds to each command that
-  contacts it. A mirror that refuses the connection adds almost nothing. To skip
-  the mirror in a project, set `disable` (see [Options](#options)).
+  contacts it. A mirror that refuses the connection adds almost nothing.
 
 ## Strict mode (no packagist.org fallback)
 
 By design this plugin is purely **additive**: it prepends the mirror but leaves
 `packagist.org` enabled, so packages the mirror does not have can still be found.
 
-It also means a mirror outage does not stop you working: see
+It can also cover for a mirror outage, if you ask it to: see
 [When the mirror is down](#when-the-mirror-is-down).
 
 If you want to force *all* resolution through the mirror (no packagist fallback,

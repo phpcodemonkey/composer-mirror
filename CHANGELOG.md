@@ -9,15 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A mirror outage no longer stops Composer. If the mirror is unreachable or
-  returns a server error, the plugin warns and Composer continues with
-  `packagist.org`. Wrong credentials or a wrong URL are still reported as errors,
-  as is an outage when `packagist.org` is disabled.
+- `fallback` option (or `COMPOSER_MIRROR_FALLBACK`), off by default. When on, a
+  mirror outage no longer stops `composer update` or `composer require`: the
+  plugin warns, and packages come from `packagist.org` instead. Leave it off if
+  the mirror also hosts private packages. `composer audit` still fails during an
+  outage, as Composer normally does.
 
 ### Fixed
 
 - The README claimed that projects kept resolving through `packagist.org` while
-  the mirror was down, which was not true before this release.
+  the mirror was down, which was not true. They now can, with `fallback` on.
+- The README suggested Private Packagist as a mirror, despite warning against
+  hosts with private packages.
 
 ## [1.0.0] - 2026-12-10
 

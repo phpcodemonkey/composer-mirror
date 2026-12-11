@@ -77,7 +77,7 @@ final class PluginTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<array-key, mixed>, bool}>
+     * @return iterable<string, array{array<array-key, mixed>, bool, 2?: array<string, mixed>}>
      */
     public static function repositories(): iterable
     {
@@ -85,6 +85,8 @@ final class PluginTest extends TestCase
         $packagist = ['type' => 'composer', 'url' => 'https://repo.packagist.org'];
 
         yield 'default packagist' => [[], true];
+        yield 'not asked for' => [[], false, []];
+        yield 'turned off' => [[], false, ['fallback' => false]];
         yield 'packagist re-declared by URL' => [[$packagist], true];
         yield 'packagist disabled' => [$off, false];
         yield 'packagist disabled, private host kept' => [[$off, ['type' => 'composer', 'url' => 'https://packages.test']], false];
@@ -94,10 +96,14 @@ final class PluginTest extends TestCase
 
     /**
      * @param array<array-key, mixed> $repositories
+     * @param array<string, mixed>    $settings
      */
     #[DataProvider('repositories')]
-    public function testOutageFallbackNeedsPackagist(array $repositories, bool $expectFallback): void
-    {
+    public function testOutageFallbackIsOptInAndNeedsPackagist(
+        array $repositories,
+        bool $expectFallback,
+        array $settings = ['fallback' => true],
+    ): void {
         $config = new Config(false);
         $config->merge([
             'config' => ['home' => $this->home, 'cache-repo-dir' => '/dev/null'],
@@ -105,7 +111,7 @@ final class PluginTest extends TestCase
         ]);
 
         $package = $this->createStub(RootPackageInterface::class);
-        $package->method('getExtra')->willReturn(['composer-mirror' => ['url' => 'https://mirror.test']]);
+        $package->method('getExtra')->willReturn(['composer-mirror' => ['url' => 'https://mirror.test'] + $settings]);
 
         $manager = new RepositoryManager(new NullIO(), $config, $this->createStub(HttpDownloader::class));
         $manager->setRepositoryClass('composer', ComposerRepository::class);

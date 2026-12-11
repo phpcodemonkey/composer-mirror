@@ -33,6 +33,7 @@ final class Plugin implements PluginInterface
             $this->envString('COMPOSER_MIRROR_URL'),
             $this->envString('COMPOSER_MIRROR_CANONICAL'),
             $this->globalExtra($composer),
+            $this->envString('COMPOSER_MIRROR_FALLBACK'),
         );
 
         if ($config->isDisabled()) {
@@ -57,10 +58,10 @@ final class Plugin implements PluginInterface
 
         $canonical = $config->canonical();
 
-        // Without packagist.org the mirror is the only public source, so let Composer
-        // report an outage as the error it is instead of working around it.
+        // Even when asked for, falling back needs packagist.org to fall back to. Without
+        // it, let Composer report an outage as the error it is.
         $type = 'composer';
-        if ($this->hasPackagist($composer->getConfig()->getRepositories())) {
+        if ($config->fallback() && $this->hasPackagist($composer->getConfig()->getRepositories())) {
             $type = self::REPOSITORY_NAME;
             $manager->setRepositoryClass($type, MirrorRepository::class);
         }

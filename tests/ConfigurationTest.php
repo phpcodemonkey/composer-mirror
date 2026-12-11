@@ -114,6 +114,32 @@ final class ConfigurationTest extends TestCase
         self::assertFalse((new Configuration(['disable' => 1], null, null, []))->isDisabled());
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>, ?string, array<string, mixed>, bool}>
+     */
+    public static function fallbacks(): iterable
+    {
+        yield 'off by default' => [[], null, [], false];
+        yield 'on globally' => [[], null, ['fallback' => true], true];
+        yield 'on by environment' => [[], 'true', [], true];
+        yield 'environment beats global' => [[], '0', ['fallback' => true], false];
+        yield 'empty environment is ignored' => [[], '', ['fallback' => true], true];
+        yield 'project beats the rest' => [['fallback' => false], '1', ['fallback' => true], false];
+        yield 'on for a project' => [['fallback' => true], null, [], true];
+        yield 'only strict true counts, globally' => [[], null, ['fallback' => 'yes'], false];
+        yield 'only strict true counts, per project' => [['fallback' => 1], null, [], false];
+    }
+
+    /**
+     * @param array<string, mixed> $local
+     * @param array<string, mixed> $global
+     */
+    #[DataProvider('fallbacks')]
+    public function testFallback(array $local, ?string $env, array $global, bool $expected): void
+    {
+        self::assertSame($expected, (new Configuration($local, null, null, $global, $env))->fallback());
+    }
+
     public function testNormaliseIsConsistent(): void
     {
         self::assertSame('https://x.test/path', Configuration::normalise('https://x.test/path/'));

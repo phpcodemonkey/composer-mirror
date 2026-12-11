@@ -9,7 +9,7 @@ namespace PhpCodeMonkey\ComposerMirror;
  * order:
  *
  *   1. Local project    extra.composer-mirror   (per-project override)
- *   2. Environment       COMPOSER_MIRROR_URL / COMPOSER_MIRROR_CANONICAL
+ *   2. Environment       COMPOSER_MIRROR_URL / _CANONICAL / _FALLBACK
  *   3. Global composer   extra.composer-mirror   (COMPOSER_HOME/composer.json)
  *
  * Pure and side-effect free: every input is passed in, so the whole resolution
@@ -27,6 +27,7 @@ final class Configuration
         private readonly ?string $envUrl,
         private readonly ?string $envCanonical,
         private readonly array $globalExtra,
+        private readonly ?string $envFallback = null,
     ) {}
 
     /**
@@ -79,6 +80,25 @@ final class Configuration
         }
 
         return true;
+    }
+
+    /**
+     * Whether to carry on without the mirror while it is down. Off by default,
+     * because it sends every package name to packagist.org: if the mirror also
+     * hosts private packages, anyone could have registered those names there.
+     * For the same reason only a strict boolean true in JSON turns it on.
+     */
+    public function fallback(): bool
+    {
+        if (array_key_exists('fallback', $this->localExtra)) {
+            return $this->localExtra['fallback'] === true;
+        }
+
+        if (is_string($this->envFallback) && $this->envFallback !== '') {
+            return filter_var($this->envFallback, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        return ($this->globalExtra['fallback'] ?? null) === true;
     }
 
     public static function normalise(string $url): string

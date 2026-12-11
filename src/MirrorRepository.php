@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PhpCodeMonkey\ComposerMirror;
 
-use Composer\Downloader\MaxFileSizeExceededException;
 use Composer\Downloader\TransportException;
 use Composer\IO\IOInterface;
 use Composer\Repository\ComposerRepository;
@@ -13,20 +12,37 @@ use Composer\Repository\ComposerRepository;
  * A Composer repository that steps aside when its server is unreachable.
  *
  * Composer treats an unreachable repository as fatal, so without this a mirror
- * outage would break resolution in every project. On the first sign of an
- * outage this warns once, then behaves as an empty repository for the rest of
- * the run, leaving the project's other repositories to resolve the packages.
+ * outage breaks resolution in every project. On the first sign of an outage this
+ * warns once, then offers no packages for the rest of the run, leaving the
+ * project's other repositories to provide them.
  *
- * Only use it when there is something to fall back to: see {@see Plugin}. With
- * no other source, an empty answer would hide the real error, and would make
- * security checks look clean.
+ * Security data (advisories and filter lists) is different: an empty answer would
+ * look like a clean bill of health, so those failures are always passed on, for
+ * Composer to handle by its own policy for unreachable sources.
+ *
+ * Opt-in, and only used when there is something to fall back to: see {@see Plugin}.
  *
  * Parameters are left untyped where Composer 2 releases differ, so the overrides
  * stay compatible with all of them.
  */
 final class MirrorRepository extends ComposerRepository
 {
-    private bool $unavailable = false;
+    /**
+     * curl errors that mean the server could not be reached or went away. Anything
+     * else, such as a certificate that fails verification, is reported as usual.
+     */
+    private const CONNECTION_ERRORS = [
+        6,  // could not resolve host
+        7,  // could not connect
+        16, // HTTP/2 framing
+        28, // timed out
+        52, // empty reply
+        55, // send failure
+        56, // receive failure
+        92, // HTTP/2 stream
+    ];
+
+    private ?TransportException $outage = null;
 
     /**
      * @param array<string, mixed> $repoConfig
@@ -77,50 +93,47 @@ final class MirrorRepository extends ComposerRepository
 
     public function hasSecurityAdvisories(): bool
     {
-        return $this->orWhenUnavailable(false, fn(): bool => parent::hasSecurityAdvisories());
+        return $this->orFail(fn(): bool => parent::hasSecurityAdvisories());
     }
 
     public function getSecurityAdvisories(array $packageConstraintMap, bool $allowPartialAdvisories = false): array
     {
-        return $this->orWhenUnavailable(
-            ['namesFound' => [], 'advisories' => []],
+        return $this->orFail(
             fn(): array => parent::getSecurityAdvisories($packageConstraintMap, $allowPartialAdvisories),
         );
     }
 
     public function hasFilter(): bool
     {
-        return $this->orWhenUnavailable(false, fn(): bool => parent::hasFilter());
+        return $this->orFail(fn(): bool => parent::hasFilter());
     }
 
     public function getFilter(array $packageConstraintMap, array $configuredLists): array
     {
-        return $this->orWhenUnavailable(
-            ['filter' => []],
-            fn(): array => parent::getFilter($packageConstraintMap, $configuredLists),
-        );
+        return $this->orFail(fn(): array => parent::getFilter($packageConstraintMap, $configuredLists));
     }
 
     public function getFilterLists(): array
     {
-        return $this->orWhenUnavailable([], fn(): array => parent::getFilterLists());
+        return $this->orFail(fn(): array => parent::getFilterLists());
     }
 
     /**
-     * Whether a failure means the server is unreachable or unwell. Anything else
-     * (401, 403, 404, an invalid response) points to a wrong URL or credentials,
-     * which should be reported rather than worked around.
+     * Whether a failure is positively identified as an outage: the connection
+     * failed, or the server answered that it is unwell or overloaded. Everything
+     * else (401, 403, 404, a bad certificate, a malformed response) is reported.
      */
     public static function isOutage(TransportException $e): bool
     {
-        if ($e instanceof MaxFileSizeExceededException) {
-            return false;
+        if (preg_match('/^curl error (\d+) while downloading \S+(.*)$/s', $e->getMessage(), $match) === 1) {
+            // Some curl builds report a certificate failure as "could not connect".
+            return in_array((int) $match[1], self::CONNECTION_ERRORS, true)
+                && stripos($match[2], 'certificate') === false;
         }
 
-        // Connection, DNS and TLS failures never got as far as an HTTP status.
         $status = (int) $e->getStatusCode();
 
-        return $status === 0 || $status === 408 || $status === 429 || $status >= 500;
+        return $status === 408 || $status === 429 || $status >= 500;
     }
 
     /**
@@ -133,7 +146,7 @@ final class MirrorRepository extends ComposerRepository
      */
     private function orWhenUnavailable(mixed $empty, callable $operation): mixed
     {
-        if ($this->unavailable) {
+        if ($this->outage !== null) {
             return $empty;
         }
 
@@ -144,13 +157,44 @@ final class MirrorRepository extends ComposerRepository
                 throw $e;
             }
 
-            $this->unavailable = true;
-            $this->mirrorIo->writeError(sprintf(
-                '<warning>[composer-mirror] mirror unavailable, continuing without it: %s</warning>',
-                $e->getMessage(),
-            ));
+            $this->recordOutage($e);
 
             return $empty;
         }
+    }
+
+    /**
+     * Pass failures on, without making the user wait for a dead server again.
+     *
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    private function orFail(callable $operation): mixed
+    {
+        if ($this->outage !== null) {
+            throw $this->outage;
+        }
+
+        try {
+            return $operation();
+        } catch (TransportException $e) {
+            if (self::isOutage($e)) {
+                $this->recordOutage($e);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function recordOutage(TransportException $e): void
+    {
+        $this->outage = $e;
+        $this->mirrorIo->writeError(sprintf(
+            '<warning>[composer-mirror] mirror unavailable, not using it for packages: %s</warning>',
+            $e->getMessage(),
+        ));
     }
 }
